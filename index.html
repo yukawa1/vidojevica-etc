@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AS Vidojevica · Exposure Time Calculator (Milanković 1.4 m)</title>
+  <meta name="description" content="Interactive Exposure Time Calculator for the 1.4 m Milanković telescope and Andor iKon-L 936 CCD at Astronomical Station Vidojevica, Astronomical Observatory of Belgrade." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Single-line sticky Observatory Masthead -->
+  <header class="masthead" id="masthead">
+    <div class="masthead-inner">
+      <a href="#calculator" class="brand" data-tab-link="calculator">
+        <svg class="brand-mark" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <path d="M4 22H24" stroke="#0F172A" stroke-width="1.75" stroke-linecap="round"/>
+          <path d="M6.5 22C6.5 14.5 10.5 9.5 17 8.5C20.2 8 22.5 10.5 22.5 14.5V22" stroke="#0F172A" stroke-width="1.75" stroke-linejoin="round"/>
+          <path d="M13 15L22.5 5.5" stroke="#1D4ED8" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="22.5" cy="5.5" r="2" fill="#1D4ED8"/>
+          <path d="M10.5 18.5L13 15" stroke="#0F172A" stroke-width="1.75" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-text">
+          <strong data-i18n="brandTitle">AS Vidojevica</strong>
+          <span class="brand-sub" data-i18n="brandSubtitle">Milanković 1.4 m Exposure Time Calculator</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Workspace views">
+        <button type="button" class="nav-tab is-active" data-tab="calculator" data-i18n="navCalculator">Calculator</button>
+        <button type="button" class="nav-tab" data-tab="explorer" data-i18n="navExplorer">Multi-curve explorer</button>
+        <button type="button" class="nav-tab" data-tab="evolution" data-i18n="navEvolution">Site &amp; mirror evolution</button>
+        <button type="button" class="nav-tab" data-tab="physics" data-i18n="navPhysics">Physics &amp; specs</button>
+      </nav>
+
+      <div class="masthead-actions">
+        <div class="segmented segmented-compact" role="group" aria-label="Language">
+          <button type="button" class="seg-btn is-active" data-lang="en">EN</button>
+          <button type="button" class="seg-btn" data-lang="sr">SR</button>
+        </div>
+        <button type="button" class="btn-subtle" id="btn-share">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M6.5 9.5L9.5 6.5M7 4.5L8.2 3.3C9.3 2.2 11.1 2.2 12.2 3.3C13.3 4.4 13.3 6.2 12.2 7.3L11 8.5M9 11.5L7.8 12.7C6.7 13.8 4.9 13.8 3.8 12.7C2.7 11.6 2.7 9.8 3.8 8.7L5 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <span data-i18n="shareLink">Share config</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- ==================== VIEW 1: CALCULATOR ==================== -->
+    <section class="view-panel is-active" id="view-calculator" aria-label="Exposure Time Calculator">
+      <div class="calc-layout">
+        <!-- Left Parameter Rail -->
+        <aside class="control-rail">
+          <!-- Scenario Preset -->
+          <div class="control-block control-block-top">
+            <label class="field-label" for="scenario-select" data-i18n="scenarioLabel">Preset scenario</label>
+            <select id="scenario-select" class="input-select">
+              <option value="custom" data-i18n="scenarioCustom">Custom parameters</option>
+              <option value="variable_star" data-i18n="scenarioVariable">Bright variable star (V = 14 mag, S/N 100)</option>
+              <option value="faint_star" data-i18n="scenarioFaint">Faint point source (R = 21 mag, S/N 15)</option>
+              <option value="deep_galaxy" data-i18n="scenarioDeep">Deep galaxy tidal feature (L = 29 mag/arcsec², 10″×10″, 3σ)</option>
+              <option value="halpha_nebula" data-i18n="scenarioHalpha">Hα emission nebula (22.5 mag/arcsec², 5″)</option>
+              <option value="bilek_2024_default" data-i18n="scenarioBilek2024">Bílek 2024 script baseline (V = 14 mag, S/N 5)</option>
+            </select>
+          </div>
+
+          <!-- Section: Target & Photometry -->
+          <div class="control-block">
+            <h2 class="rail-heading" data-i18n="secTarget">Target &amp; photometry</h2>
+
+            <div class="field">
+              <span class="field-label" data-i18n="sourceType">Source geometry</span>
+              <div class="segmented" role="radiogroup" aria-label="Source geometry">
+                <button type="button" class="seg-btn is-active" data-source="point" data-i18n="pointSource">Point source</button>
+                <button type="button" class="seg-btn" data-source="extended" data-i18n="extendedSource">Extended source</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-head">
+                <span class="field-label" data-i18n="filterBand">Filter band</span>
+                <span class="field-readout tabular" id="filter-spec-readout">λ 530 nm · Δλ 96 nm</span>
+              </div>
+              <div class="filter-strip" id="filter-strip" role="radiogroup" aria-label="Optical filter">
+                <!-- Populated by JS -->
+              </div>
+              <div class="spectrum-bar" aria-hidden="true">
+                <div class="spectrum-gradient"></div>
+                <div class="spectrum-window" id="spectrum-window"></div>
+              </div>
+              <div class="spectrum-scale tabular" aria-hidden="true">
+                <span>380 nm</span>
+                <span>550 nm</span>
+                <span>750 nm</span>
+                <span>1000 nm</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-head">
+                <label class="field-label" for="input-mag" id="label-mag" data-i18n="targetMag">Target AB magnitude</label>
+                <span class="field-unit" id="unit-mag">mag</span>
+              </div>
+              <div class="slider-input-row">
+                <input type="range" id="range-mag" min="8" max="28" step="0.1" value="18.0" />
+                <input type="number" id="input-mag" class="input-num tabular" min="4" max="34" step="0.1" value="18.0" />
+              </div>
+            </div>
+
+            <div class="field">
+              <span class="field-label" data-i18n="apertureShape">Photometric aperture</span>
+              <div class="segmented" role="radiogroup" aria-label="Aperture geometry">
+                <button type="button" class="seg-btn is-active" data-aperture="circular" data-i18n="circularRadius">Circular radius</button>
+                <button type="button" class="seg-btn" data-aperture="square" data-i18n="squareSide">Square side</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-head">
+                <label class="field-label" for="input-aperture" data-i18n="apertureSize">Aperture size</label>
+                <span class="field-readout tabular" id="aperture-px-readout">7.8 px · 193 px²</span>
+              </div>
+              <div class="slider-input-row">
+                <input type="range" id="range-aperture" min="0.5" max="20" step="0.5" value="3.0" />
+                <div class="input-with-unit">
+                  <input type="number" id="input-aperture" class="input-num tabular" min="0.2" max="120" step="0.1" value="3.0" />
+                  <span class="unit-tag">″</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section: Exposure & S/N Goal -->
+          <div class="control-block">
+            <h2 class="rail-heading" data-i18n="secExposure">Exposure &amp; S/N target</h2>
+
+            <div class="field">
+              <div class="field-head">
+                <label class="field-label" for="input-snr" id="label-snr" data-i18n="desiredSNR">Target S/N ratio</label>
+                <span class="field-readout tabular" id="snr-goal-err">±0.043 mag</span>
+              </div>
+              <div class="slider-input-row">
+                <input type="range" id="range-snr" min="1" max="200" step="1" value="25" />
+                <input type="number" id="input-snr" class="input-num tabular" min="0.5" max="2000" step="0.5" value="25" />
+              </div>
+              <label class="check-row" id="nsigma-row" hidden>
+                <input type="checkbox" id="check-nsigma" />
+                <span data-i18n="nsigmaHelper">Apply n·√2 surface-brightness limit</span>
+              </label>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="input-time" data-i18n="evalTime">Evaluate S/N in total time</label>
+              <div class="compound-input">
+                <input type="number" id="input-time" class="input-num tabular" min="0.1" max="1000000" step="1" value="300" />
+                <select id="select-time-unit" class="input-select-inline" aria-label="Time unit">
+                  <option value="s">sec</option>
+                  <option value="min">min</option>
+                  <option value="h">hr</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-head">
+                <label class="field-label" for="input-t1" data-i18n="singleFrame">Single-frame exposure (t₁)</label>
+                <span class="field-unit">sec</span>
+              </div>
+              <div class="slider-input-row">
+                <input type="range" id="range-t1" min="1" max="600" step="1" value="100" />
+                <input type="number" id="input-t1" class="input-num tabular" min="0.01" max="7200" step="1" value="100" />
+              </div>
+              <p class="field-hint" data-i18n="singleFrameHelp">Used to compute stacked readout noise and peak pixel ADU.</p>
+            </div>
+          </div>
+
+          <!-- Section: Observing Conditions & Mirror State -->
+          <div class="control-block">
+            <h2 class="rail-heading" data-i18n="secSite">Observing conditions &amp; mirror state</h2>
+
+            <div class="field-grid-2">
+              <div class="field">
+                <div class="field-head">
+                  <label class="field-label" for="input-alt" data-i18n="altitude">Object altitude</label>
+                  <span class="field-readout tabular" id="airmass-readout">X = 1.15</span>
+                </div>
+                <div class="input-with-unit">
+                  <input type="number" id="input-alt" class="input-num tabular" min="10" max="90" step="1" value="60" />
+                  <span class="unit-tag">°</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="field-head">
+                  <label class="field-label" for="input-fwhm" data-i18n="seeingFwhm">Seeing FWHM</label>
+                  <span class="field-readout tabular" id="fwhm-px-readout">3.9 px</span>
+                </div>
+                <div class="input-with-unit">
+                  <input type="number" id="input-fwhm" class="input-num tabular" min="0.4" max="8.0" step="0.1" value="1.5" />
+                  <span class="unit-tag">″</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="field-grid-2">
+              <div class="field">
+                <label class="field-label" for="input-year" data-i18n="obsYear">Observation year</label>
+                <input type="number" id="input-year" class="input-num tabular" min="2019" max="2045" step="0.5" value="2026" />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="input-recoating" data-i18n="recoatingYear">Last mirror recoating</label>
+                <input type="number" id="input-recoating" class="input-num tabular" min="2015" max="2045" step="1" value="2019" />
+              </div>
+            </div>
+
+            <div class="field">
+              <span class="field-label" data-i18n="binning">CCD binning</span>
+              <div class="segmented" role="radiogroup" aria-label="CCD binning">
+                <button type="button" class="seg-btn is-active" data-binning="1">1×1 <span class="seg-meta tabular" id="bin1-scale">(0.38″/px)</span></button>
+                <button type="button" class="seg-btn" data-binning="2">2×2 <span class="seg-meta tabular" id="bin2-scale">(0.77″/px)</span></button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="select-sky-mode" data-i18n="skyCondition">Sky brightness condition</label>
+              <select id="select-sky-mode" class="input-select">
+                <option value="dark" data-i18n="skyDark">Dark (Vidojevica model)</option>
+                <option value="grey" data-i18n="skyGrey">Grey (+1 mag brighter)</option>
+                <option value="bright" data-i18n="skyBright">Bright moon (+2 mag)</option>
+                <option value="manual" data-i18n="skyManual">Custom mag/arcsec²</option>
+              </select>
+              <div class="manual-sky-row" id="manual-sky-row" hidden>
+                <label class="field-label" for="input-manual-sky" data-i18n="manualSkyValue">Manual sky brightness</label>
+                <div class="input-with-unit">
+                  <input type="number" id="input-manual-sky" class="input-num tabular" min="15" max="26" step="0.1" value="20.4" />
+                  <span class="unit-tag">mag/″²</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Collapsible Section: Telescope, Detector & Calibration -->
+          <details class="control-block control-accordion" id="advanced-accordion">
+            <summary class="accordion-trigger">
+              <span class="rail-heading" data-i18n="secAdvanced">Telescope, detector &amp; calibration</span>
+              <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </summary>
+
+            <div class="accordion-body">
+              <div class="field">
+                <label class="field-label" for="select-telescope" data-i18n="telescopePreset">Instrument configuration</label>
+                <select id="select-telescope" class="input-select">
+                  <option value="milankovic_reducer">Milanković 1.4 m + 0.65× Reducer (Andor iKon-L 936)</option>
+                  <option value="milankovic_native">Milanković 1.4 m Native f/8 (Andor iKon-L 936)</option>
+                  <option value="nedeljkovic_60cm">Nedeljković 60 cm Cassegrain f/10</option>
+                  <option value="custom">Custom optics &amp; detector</option>
+                </select>
+              </div>
+
+              <div class="field-grid-2">
+                <div class="field">
+                  <label class="field-label" for="adv-d" data-i18n="diameter">Primary diameter D</label>
+                  <div class="input-with-unit">
+                    <input type="number" id="adv-d" class="input-num tabular" min="0.1" max="12" step="0.05" value="1.4" />
+                    <span class="unit-tag">m</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="adv-fl" data-i18n="focalLength">Focal length FL</label>
+                  <div class="input-with-unit">
+                    <input type="number" id="adv-fl" class="input-num tabular" min="500" max="50000" step="100" value="11200" />
+                    <span class="unit-tag">mm</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="adv-fr" data-i18n="focalReduction">Focal reducer factor</label>
+                  <input type="number" id="adv-fr" class="input-num tabular" min="0.2" max="2.0" step="0.01" value="0.65" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="adv-obs" data-i18n="obstruction">Central obstruction</label>
+                  <div class="input-with-unit">
+                    <input type="number" id="adv-obs" class="input-num tabular" min="0" max="60" step="1" value="14" />
+                    <span class="unit-tag">%</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="adv-pix" data-i18n="pixelSize">Pixel pitch</label>
+                  <div class="input-with-unit">
+                    <input type="number" id="adv-pix" class="input-num tabular" min="2" max="30" step="0.1" value="13.5" />
+                    <span class="unit-tag">μm</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="adv-qe" data-i18n="qe">Quantum efficiency QE</label>
+                  <input type="number" id="adv-qe" class="input-num tabular" min="0.1" max="1.0" step="0.01" value="0.90" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="adv-gain" data-i18n="gain">CCD gain</label>
+                  <div class="input-with-unit">
+                    <input type="number" id="adv-gain" class="input-num tabular" min="0.1" max="10" step="0.05" value="0.95" />
+                    <span class="unit-tag">e⁻/ADU</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="adv-dark" data-i18n="darkCurrent">Dark current</label>
+                  <div class="input-with-unit">
+                    <input type="number" id="adv-dark" class="input-num tabular" min="0" max="5" step="0.0005" value="0.0075" />
+                    <span class="unit-tag">e⁻/s</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="adv-ron" data-i18n="readoutNoise">Readout noise</label>
+                  <div class="input-with-unit">
+                    <input type="number" id="adv-ron" class="input-num tabular" min="0" max="30" step="0.1" value="2.9" />
+                    <span class="unit-tag">e⁻</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="adv-ext" data-i18n="extinction">Extinction C_ext</label>
+                  <input type="number" id="adv-ext" class="input-num tabular" min="0" max="1.5" step="0.01" value="0.15" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="adv-bias" data-i18n="biasLevel">Bias level</label>
+                  <div class="input-with-unit">
+                    <input type="number" id="adv-bias" class="input-num tabular" min="0" max="5000" step="10" value="886.7" />
+                    <span class="unit-tag">ADU</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="adv-sat" data-i18n="saturationLevel">Saturation limit</label>
+                  <div class="input-with-unit">
+                    <input type="number" id="adv-sat" class="input-num tabular" min="10000" max="65535" step="500" value="62000" />
+                    <span class="unit-tag">ADU</span>
+                  </div>
+                </div>
+              </div>
+
+              <button type="button" class="btn-subtle btn-full" id="btn-reset" data-i18n="resetDefaults">Reset defaults</button>
+            </div>
+          </details>
+        </aside>
+
+        <!-- Right Analytical Stage -->
+        <div class="analytical-stage">
+          <!-- 3-Column Architectural Result Ledger -->
+          <section class="result-ledger" aria-label="Primary ETC results">
+            <div class="ledger-cell">
+              <div class="ledger-label" id="res-time-label" data-i18n="outTimeTitle">Time to reach target S/N</div>
+              <div class="ledger-value tabular" id="res-time-primary">42.3 s</div>
+              <div class="ledger-sub tabular" id="res-time-conversions">42.3 s · 0.71 min · 0.012 h</div>
+              <div class="ledger-foot tabular" id="res-time-frames">1 stacked frame (t₁ = 100 s)</div>
+            </div>
+
+            <div class="ledger-cell">
+              <div class="ledger-label" id="res-snr-label" data-i18n="outSnrTitle">S/N reached in given time</div>
+              <div class="ledger-value tabular" id="res-snr-primary">66.5</div>
+              <div class="ledger-sub tabular" id="res-snr-error">Photometric error: ±0.016 mag (1.5%)</div>
+              <div class="ledger-foot" id="res-snr-quality">Quality photometry (~4%)</div>
+            </div>
+
+            <div class="ledger-cell">
+              <div class="ledger-label" data-i18n="outSatTitle">Single-frame saturation time</div>
+              <div class="ledger-value tabular" id="res-sat-primary">1.82 h</div>
+              <div class="well-meter" aria-label="CCD pixel saturation meter">
+                <div class="well-track">
+                  <div class="well-fill" id="well-fill-bar"></div>
+                </div>
+                <div class="well-meta tabular">
+                  <span id="res-sat-peak">Peak pixel at t₁: 1,790 ADU (2.9%)</span>
+                  <span id="res-sat-status" class="status-text">Safe well depth</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Contextual Advisories (only shown when relevant) -->
+          <div class="advisories" id="advisories-box" hidden></div>
+
+          <!-- Primary Interactive Chart Stage -->
+          <section class="stage-section">
+            <div class="stage-header">
+              <div class="segmented" role="tablist" aria-label="Chart view">
+                <button type="button" class="seg-btn is-active" data-calc-chart="snr_time" data-i18n="chartSnrTime">S/N vs exposure time</button>
+                <button type="button" class="seg-btn" data-calc-chart="time_mag" data-i18n="chartTimeMag">Time vs magnitude</button>
+                <button type="button" class="seg-btn" data-calc-chart="all_filters" data-i18n="chartAllFilters">All-filter comparison</button>
+              </div>
+              <div class="stage-actions">
+                <button type="button" class="btn-subtle" id="btn-copy-summary" data-i18n="copySummary">Copy summary</button>
+                <button type="button" class="btn-subtle" id="btn-export-calc-png" data-i18n="exportPng">Download PNG</button>
+              </div>
+            </div>
+
+            <div class="chart-frame" id="calc-chart-container"></div>
+          </section>
+
+          <!-- Noise Variance Budget & Effective Optics Breakdown -->
+          <section class="details-split">
+            <div class="detail-pane">
+              <div class="detail-head">
+                <h2 class="section-heading" data-i18n="noiseBudgetTitle">Noise variance budget</h2>
+                <span class="regime-note" id="noise-regime-note">Dominant regime: Sky-background limited</span>
+              </div>
+
+              <div class="noise-bar" id="noise-stacked-bar" aria-label="Noise variance proportions">
+                <div class="nb-seg nb-source" id="nb-source"></div>
+                <div class="nb-seg nb-sky" id="nb-sky"></div>
+                <div class="nb-seg nb-dark" id="nb-dark"></div>
+                <div class="nb-seg nb-read" id="nb-read"></div>
+              </div>
+
+              <table class="data-table tabular">
+                <tbody>
+                  <tr>
+                    <td><span class="legend-dot nb-source"></span><span data-i18n="noiseSource">Source photon shot</span></td>
+                    <td class="num" id="tbl-e-source">0 e⁻</td>
+                    <td class="num muted" id="tbl-pct-source">0%</td>
+                  </tr>
+                  <tr>
+                    <td><span class="legend-dot nb-sky"></span><span data-i18n="noiseSky">Sky background</span></td>
+                    <td class="num" id="tbl-e-sky">0 e⁻</td>
+                    <td class="num muted" id="tbl-pct-sky">0%</td>
+                  </tr>
+                  <tr>
+                    <td><span class="legend-dot nb-dark"></span><span data-i18n="noiseDark">Dark current</span></td>
+                    <td class="num" id="tbl-e-dark">0 e⁻</td>
+                    <td class="num muted" id="tbl-pct-dark">0%</td>
+                  </tr>
+                  <tr>
+                    <td><span class="legend-dot nb-read"></span><span data-i18n="noiseRead">Readout noise</span></td>
+                    <td class="num" id="tbl-e-read">0 e⁻²</td>
+                    <td class="num muted" id="tbl-pct-read">0%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="detail-pane">
+              <div class="detail-head">
+                <h2 class="section-heading" data-i18n="opticsSummaryTitle">Effective optical &amp; site state</h2>
+              </div>
+              <dl class="kv-grid tabular">
+                <div class="kv-item">
+                  <dt data-i18n="optEfl">Effective focal length</dt>
+                  <dd id="opt-efl">7,280 mm (f/5.2)</dd>
+                </div>
+                <div class="kv-item">
+                  <dt data-i18n="optPlateScale">Plate scale</dt>
+                  <dd id="opt-plate">0.383″/px</dd>
+                </div>
+                <div class="kv-item">
+                  <dt data-i18n="optApertureArea">Aperture area</dt>
+                  <dd id="opt-area">28.3 arcsec² (193 px²)</dd>
+                </div>
+                <div class="kv-item">
+                  <dt data-i18n="optAirmass">Airmass (Pickering)</dt>
+                  <dd id="opt-airmass">1.154</dd>
+                </div>
+                <div class="kv-item">
+                  <dt data-i18n="optAtmTrans">Atmospheric transmission</dt>
+                  <dd id="opt-atm">85.3%</dd>
+                </div>
+                <div class="kv-item">
+                  <dt data-i18n="optEffCc">Effective calibration cc</dt>
+                  <dd id="opt-cc">0.249</dd>
+                </div>
+                <div class="kv-item">
+                  <dt data-i18n="optEffSky">Effective sky brightness</dt>
+                  <dd id="opt-sky">20.16 mag/arcsec²</dd>
+                </div>
+                <div class="kv-item">
+                  <dt data-i18n="optMirrorRel">Mirror throughput vs fresh</dt>
+                  <dd id="opt-mirror">27.5% (7 yr)</dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: MULTI-CURVE EXPLORER ==================== -->
+    <section class="view-panel" id="view-explorer" aria-label="Multi-curve observing explorer">
+      <div class="view-header">
+        <div>
+          <h1 class="page-heading" data-i18n="expTitle">Multi-curve observing explorer</h1>
+          <p class="page-lead" data-i18n="expSubtitle">Compare exposure times across multiple S/N targets, filters, sky conditions, or apertures, inspired by the Liverpool Telescope ETC.</p>
+        </div>
+        <div class="stage-actions">
+          <button type="button" class="btn-subtle" id="btn-export-exp-csv" data-i18n="exportCsv">Export CSV</button>
+          <button type="button" class="btn-subtle" id="btn-export-exp-png" data-i18n="exportPng">Download PNG</button>
+        </div>
+      </div>
+
+      <div class="toolbar-band">
+        <div class="toolbar-group">
+          <span class="field-label" data-i18n="expMode">Comparison family</span>
+          <div class="segmented" role="radiogroup" aria-label="Explorer curve mode">
+            <button type="button" class="seg-btn is-active" data-exp-mode="snr" data-i18n="expModeSnr">Multiple S/N targets</button>
+            <button type="button" class="seg-btn" data-exp-mode="filters" data-i18n="expModeFilters">All filter bands</button>
+            <button type="button" class="seg-btn" data-exp-mode="sky" data-i18n="expModeSky">Sky brightness levels</button>
+            <button type="button" class="seg-btn" data-exp-mode="aperture" data-i18n="expModeAperture">Aperture sizes</button>
+          </div>
+        </div>
+
+        <div class="toolbar-controls">
+          <div class="mini-field">
+            <label class="field-label" for="exp-mag-min" data-i18n="expMagMin">Brightest mag</label>
+            <input type="number" id="exp-mag-min" class="input-num tabular" min="8" max="31" step="0.5" value="14" />
+          </div>
+          <div class="mini-field">
+            <label class="field-label" for="exp-mag-max" data-i18n="expMagMax">Faintest mag</label>
+            <input type="number" id="exp-mag-max" class="input-num tabular" min="10" max="33" step="0.5" value="23" />
+          </div>
+          <div class="mini-field">
+            <span class="field-label" data-i18n="expYScale">Y-axis scale</span>
+            <div class="segmented segmented-compact">
+              <button type="button" class="seg-btn is-active" data-exp-scale="log" data-i18n="expLog">Logarithmic</button>
+              <button type="button" class="seg-btn" data-exp-scale="linear" data-i18n="expLinear">Linear</button>
+            </div>
+          </div>
+          <div class="mini-field">
+            <label class="field-label" for="exp-unit" data-i18n="expYUnits">Time units</label>
+            <select id="exp-unit" class="input-select">
+              <option value="s">Seconds (s)</option>
+              <option value="min" selected>Minutes (min)</option>
+              <option value="h">Hours (h)</option>
+            </select>
+          </div>
+          <label class="check-row check-toolbar">
+            <input type="checkbox" id="exp-show-sat" checked />
+            <span data-i18n="expShowSat">Overlay saturation curve</span>
+          </label>
+        </div>
+      </div>
+
+      <p class="sync-note" id="exp-sync-summary" data-i18n="expSyncNote">Uses active source geometry, altitude, binning, and year from the Calculator tab.</p>
+
+      <div class="chart-frame chart-frame-tall" id="explorer-chart-container"></div>
+
+      <!-- Quick Reference Table for Selected Magnitudes -->
+      <div class="table-wrap">
+        <table class="data-table data-table-full tabular" id="explorer-table"></table>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: SITE & MIRROR EVOLUTION ==================== -->
+    <section class="view-panel" id="view-evolution" aria-label="Site and mirror evolution">
+      <div class="view-header">
+        <div>
+          <h1 class="page-heading" data-i18n="evoTitle">Site light pollution &amp; mirror degradation</h1>
+          <p class="page-lead" data-i18n="evoSubtitle">Interactive reproduction of Michal Bílek's 2024 Milanković telescope performance projections: mirror reflectivity loss (1 mag / 5 yr) and rising sky brightness (0.6 to 1.0 mag / 5 yr).</p>
+        </div>
+      </div>
+
+      <div class="toolbar-band">
+        <div class="toolbar-controls">
+          <label class="check-row check-toolbar">
+            <input type="checkbox" id="evo-recoat-enable" checked />
+            <span data-i18n="evoRecoatEnable">Simulate mirror recoating</span>
+          </label>
+
+          <div class="mini-field">
+            <label class="field-label" for="evo-recoat-year" data-i18n="evoRecoatYear">Recoating year</label>
+            <input type="number" id="evo-recoat-year" class="input-num tabular" min="2020" max="2035" step="1" value="2025" />
+          </div>
+
+          <div class="mini-field mini-field-wide">
+            <div class="field-head">
+              <label class="field-label" for="evo-lp-rate" data-i18n="evoLightPoll">Sky brightening rate</label>
+              <span class="field-readout tabular" id="evo-lp-readout">0.60 mag / 5 yr</span>
+            </div>
+            <input type="range" id="evo-lp-rate" min="0" max="1.2" step="0.05" value="0.6" />
+          </div>
+        </div>
+      </div>
+
+      <div class="evo-grid">
+        <!-- Deep Imaging Panel (Plots 4 & 5) -->
+        <div class="stage-section">
+          <div class="stage-header stage-header-wrap">
+            <h2 class="section-heading" data-i18n="evoDeepTitle">Deep imaging time to reach surface-brightness limit</h2>
+            <div class="inline-controls">
+              <select id="evo-deep-band" class="input-select-inline" aria-label="Deep imaging filter">
+                <option value="L" selected>L band</option>
+                <option value="V">V band</option>
+                <option value="R">R band</option>
+                <option value="B">B band</option>
+              </select>
+              <div class="input-with-unit input-compact">
+                <input type="number" id="evo-deep-sb" class="input-num tabular" min="25" max="31" step="0.5" value="29.0" aria-label="Surface brightness limit" />
+                <span class="unit-tag">mag/″²</span>
+              </div>
+              <select id="evo-deep-sigma" class="input-select-inline" aria-label="Detection sigma">
+                <option value="1">1σ (10″×10″)</option>
+                <option value="2">2σ (10″×10″)</option>
+                <option value="3" selected>3σ (10″×10″)</option>
+                <option value="5">5σ (10″×10″)</option>
+              </select>
+              <button type="button" class="btn-subtle" id="btn-export-evo-deep" data-i18n="exportPng">Download PNG</button>
+            </div>
+          </div>
+          <div class="chart-frame" id="evo-deep-chart"></div>
+        </div>
+
+        <!-- BVRI Variable Star Panel (Plot 6) -->
+        <div class="stage-section">
+          <div class="stage-header stage-header-wrap">
+            <h2 class="section-heading" data-i18n="evoBvriTitle">Variable-star throughput: B+V+R+I cycles per hour</h2>
+            <div class="inline-controls">
+              <div class="input-with-unit input-compact">
+                <span class="unit-prefix">S/N</span>
+                <input type="number" id="evo-bvri-snr" class="input-num tabular" min="20" max="1000" step="10" value="640" aria-label="Target S/N per band" />
+              </div>
+              <div class="input-with-unit input-compact">
+                <span class="unit-prefix">+</span>
+                <input type="number" id="evo-bvri-overhead" class="input-num tabular" min="0" max="120" step="5" value="0" aria-label="Overhead per filter in seconds" />
+                <span class="unit-tag">s/filt</span>
+              </div>
+              <button type="button" class="btn-subtle" id="btn-export-evo-bvri" data-i18n="exportPng">Download PNG</button>
+            </div>
+          </div>
+          <div class="chart-frame" id="evo-bvri-chart"></div>
+        </div>
+      </div>
+
+      <!-- Year-by-year table -->
+      <section class="stage-section">
+        <h2 class="section-heading" data-i18n="evoTableTitle">Projected telescope efficiency by year</h2>
+        <div class="table-wrap">
+          <table class="data-table data-table-full tabular" id="evo-summary-table"></table>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== VIEW 4: PHYSICS & SPECS ==================== -->
+    <section class="view-panel" id="view-physics" aria-label="Physics model and telescope specifications">
+      <div class="view-header">
+        <div>
+          <h1 class="page-heading" data-i18n="physTitle">Instrument specifications &amp; radiative model</h1>
+          <p class="page-lead" data-i18n="physSubtitle">Empirically calibrated model for the 1.4 m Milanković telescope at Astronomical Station Vidojevica (Astronomical Observatory of Belgrade).</p>
+        </div>
+      </div>
+
+      <div class="docs-grid">
+        <article class="doc-section">
+          <h2 class="section-heading">Milanković 1.4 m &amp; Andor iKon-L 936 parameters</h2>
+          <p class="prose">All internal calculations use CGS units and match Michal Bílek's empirically calibrated ETC (27 September 2024) for Port 1 of the 1.4 m Milanković telescope with the 0.65× focal reducer and Andor iKon-L 936 back-illuminated CCD camera (E2V CCD42-40, 2048×2048 pixels).</p>
+
+          <table class="data-table data-table-full tabular">
+            <thead>
+              <tr>
+                <th>Parameter</th>
+                <th>Symbol</th>
+                <th class="num">Default value</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Primary mirror diameter</td><td>D</td><td class="num">1.40 m (140 cm)</td><td>14% geometric central obstruction</td></tr>
+              <tr><td>Native focal length</td><td>FL</td><td class="num">11,200 mm (f/8)</td><td>Effective 7,280 mm (f/5.2) with 0.65× reducer</td></tr>
+              <tr><td>Optical transmissivity</td><td>φ_tel</td><td class="num">0.80</td><td>Combined optics absorption baseline</td></tr>
+              <tr><td>Detector pixel pitch</td><td>p</td><td class="num">13.5 μm</td><td>0.383″/px (1×1) or 0.765″/px (2×2)</td></tr>
+              <tr><td>Quantum efficiency</td><td>QE</td><td class="num">0.90</td><td>Back-illuminated deep-depletion CCD</td></tr>
+              <tr><td>CCD gain &amp; readout noise</td><td>g, σ_ro</td><td class="num">0.95 e⁻/ADU · 2.9 e⁻</td><td>Dark current 0.0075 e⁻/s/px</td></tr>
+              <tr><td>Bias &amp; saturation level</td><td>B, S_sat</td><td class="num">886.7 · 62,000 ADU</td><td>Single-frame peak saturation model</td></tr>
+              <tr><td>Atmospheric extinction</td><td>C_ext</td><td class="num">0.15 mag/airmass</td><td>Pickering (2002) airmass formula</td></tr>
+            </tbody>
+          </table>
+        </article>
+
+        <article class="doc-section">
+          <h2 class="section-heading">Empirical filter calibration (2024 baseline)</h2>
+          <p class="prose">Calibration constants cc and dark-sky zenith surface brightnesses were measured in 2024 (five years after the 2019 mirror aluminizing). Between 2019 and 2024, telescope throughput declined by approximately 1.0 mag (to 40%) and sky brightness increased by 0.6 to 1.0 mag/arcsec².</p>
+
+          <table class="data-table data-table-full tabular">
+            <thead>
+              <tr>
+                <th>Filter</th>
+                <th class="num">λ_c (nm)</th>
+                <th class="num">Δλ (nm)</th>
+                <th class="num">cc (2024)</th>
+                <th class="num">Sky SB (2024)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="phys-filter-tbody"></tbody>
+          </table>
+        </article>
+
+        <article class="doc-section">
+          <h2 class="section-heading">Core equations</h2>
+          <div class="formula-list">
+            <div class="formula-item">
+              <div class="formula-title">Pickering (2002) airmass</div>
+              <code class="formula-code">X = 1 / sin(alt + 244 / (165 + 47 · alt^1.1))</code>
+            </div>
+            <div class="formula-item">
+              <div class="formula-title">Point-source photon flux (AB system, CGS)</div>
+              <code class="formula-code">f_ν = 10^(-(m + 48.6)/2.5),  n_e = QE · (f_λ · A · t · Δλ · 10^(-C_ext·X/2.5) · φ_tel · cc) / (h · c / λ_c)</code>
+            </div>
+            <div class="formula-item">
+              <div class="formula-title">Signal-to-noise ratio (N_frames = t / t₁)</div>
+              <code class="formula-code">S/N = N_source / √(N_source + N_sky + N_dark + σ_ro² · A_px · N_frames)</code>
+            </div>
+            <div class="formula-item">
+              <div class="formula-title">Required total integration time</div>
+              <code class="formula-code">t_needed = (S/N / N_src,1s)² · (N_src,1s + N_sky,1s + N_dark,1s + σ_ro² · A_px / t₁)</code>
+            </div>
+            <div class="formula-item">
+              <div class="formula-title">Single-frame CCD saturation (Gaussian PSF, 1 px offset)</div>
+              <code class="formula-code">t_sat = (62,000 − bias) / ((N_src,1px + N_sky,1px + N_dark,1px) / gain)</code>
+            </div>
+          </div>
+        </article>
+
+        <article class="doc-section">
+          <h2 class="section-heading">Photometric quality ratings (CFHT Megacam reference)</h2>
+          <p class="prose">For extended sources in deep galaxy imaging (commonly evaluated in 10″×10″ square boxes), multiply the desired n-σ detection limit by √2 (for example, use S/N = 4.243 for a 3-σ surface brightness limit).</p>
+          <table class="data-table data-table-full tabular">
+            <thead>
+              <tr>
+                <th class="num">S/N ratio</th>
+                <th class="num">Flux error</th>
+                <th class="num">Magnitude error</th>
+                <th>Observational rating</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td class="num">5</td><td class="num">20%</td><td class="num">±0.198 mag</td><td>Detection threshold</td></tr>
+              <tr><td class="num">7</td><td class="num">15%</td><td class="num">±0.145 mag</td><td>Fair detection</td></tr>
+              <tr><td class="num">15</td><td class="num">7%</td><td class="num">±0.070 mag</td><td>Good detection</td></tr>
+              <tr><td class="num">25</td><td class="num">4%</td><td class="num">±0.043 mag</td><td>Quality photometry</td></tr>
+              <tr><td class="num">100</td><td class="num">1%</td><td class="num">±0.011 mag</td><td>High-quality photometry</td></tr>
+            </tbody>
+          </table>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Astronomical Station Vidojevica · Astronomical Observatory of Belgrade</span>
+      <span>Physics &amp; empirical calibration by Michal Bílek (2024)</span>
+    </div>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
