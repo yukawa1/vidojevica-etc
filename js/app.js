@@ -5,7 +5,6 @@ import {
   SCENARIO_PRESETS,
   createDefaultParams,
   computeETC,
-  calcBVRICyclesPerHour,
   formatDuration,
   formatSignificant,
   getSNRQualityKey,
@@ -35,14 +34,13 @@ const state = {
     deepBand: 'L',
     deepSB: 29.0,
     deepSigma: 3,
-    bvriSnr: 640,
-    bvriOverhead: 0,
   },
   lastCalcSvg: null,
   lastExplorerSvg: null,
+  lastExplorerSvgL: null,
+  lastExplorerSvgV: null,
   lastExplorerCsv: '',
   lastEvoDeepSvg: null,
-  lastEvoBvriSvg: null,
 };
 
 let t = createTranslator(state.lang);
@@ -77,6 +75,12 @@ function loadFromURL() {
   }
   if (sp.has('tab') && ['calculator', 'explorer', 'evolution', 'physics'].includes(sp.get('tab'))) {
     state.activeTab = sp.get('tab');
+  }
+  if (
+    sp.has('expMode') &&
+    ['snr', 'filters', 'saturation', 'deep_lv', 'sky', 'aperture'].includes(sp.get('expMode'))
+  ) {
+    applyExplorerModeDefaults(sp.get('expMode'), false);
   }
 }
 
@@ -233,6 +237,10 @@ function syncControlsFromState() {
   $('input-alt').value = String(p.altDeg);
   $('input-fwhm').value = String(p.fwhmArcsec);
   $('input-year').value = String(p.year);
+  if ($('exp-year')) $('exp-year').value = String(p.year);
+  if ($('exp-mag-min')) $('exp-mag-min').value = String(state.explorer.magMin);
+  if ($('exp-mag-max')) $('exp-mag-max').value = String(state.explorer.magMax);
+  if ($('exp-unit')) $('exp-unit').value = state.explorer.unit;
   $('input-recoating').value = String(p.yearRecoating);
 
   document.querySelectorAll('[data-binning]').forEach((btn) => {
@@ -450,6 +458,7 @@ function renderCalculatorChart(res) {
       height: 350,
       title: `${t('chartSnrTime')} (${f.name})`,
       subtitle: sub,
+      zoomHint: t('zoomHint'),
       xLabel: `${t('axisTime')} [${unitName}]`,
       yLabel: t('axisSnr'),
       yLog: false,
@@ -492,6 +501,7 @@ function renderCalculatorChart(res) {
       height: 350,
       title: `${t('chartTimeMag')} (S/N = ${formatSignificant(p.snrGoal, 3)})`,
       subtitle: sub,
+      zoomHint: t('zoomHint'),
       xLabel: p.extendedSource ? t('axisSB') : t('axisMag'),
       yLabel: `${t('axisTime')} [s]`,
       yLog: true,
@@ -544,8 +554,90 @@ function renderCalculatorChart(res) {
 }
 
 /* ==========================================================================
-   View 2: Multi-Curve Explorer (Liverpool Telescope ETC Style)
+   View 2: Multi-Curve Explorer (Liverpool Telescope & Bilek Reference Plots)
    ========================================================================== */
+
+function applyExplorerModeDefaults(mode, updateInputs = true) {
+  state.explorer.mode = mode;
+  if (mode === 'saturation') {
+    state.explorer.magMin = -2;
+    state.explorer.magMax = 16;
+    state.explorer.unit = 's';
+    state.explorer.yLog = true;
+  } else if (mode === 'deep_lv') {
+    state.explorer.magMin = 28;
+    state.explorer.magMax = 30;
+    state.explorer.unit = 'h';
+    state.explorer.yLog = true;
+  } else if (state.explorer.magMin < 4 || state.explorer.magMin >= 27) {
+    if (state.params.extendedSource) {
+      state.explorer.magMin = 24;
+      state.explorer.magMax = 30;
+      state.explorer.unit = 'h';
+    } else {
+      state.explorer.magMin = 14;
+      state.explorer.magMax = 23;
+      state.explorer.unit = 'min';
+    }
+  }
+  if (updateInputs) {
+    $('exp-mag-min').value = String(state.explorer.magMin);
+    $('exp-mag-max').value = String(state.explorer.magMax);
+    $('exp-unit').value = state.explorer.unit;
+    document.querySelectorAll('[data-exp-mode]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.expMode === state.explorer.mode);
+    });
+    document.querySelectorAll('[data-exp-scale]').forEach((b) => {
+      b.classList.toggle('is-active', (b.dataset.expScale === 'log') === state.explorer.yLog);
+    });
+  }
+}
+
+function exportDualSvgsToPng(svgLeft, svgRight, filename) {
+  if (!svgLeft || !svgRight) return;
+  const parseVB = (s) => {
+    const vb = s.getAttribute('viewBox')?.split(' ').map(Number);
+    return vb ? { w: vb[2], h: vb[3] } : { w: 540, h: 540 };
+  };
+  const dimL = parseVB(svgLeft);
+  const dimR = parseVB(svgRight);
+  const gap = 16;
+  const totalW = dimL.w + dimR.w + gap;
+  const totalH = Math.max(dimL.h, dimR.h);
+
+  const loadSvg = (svgEl, dim) =>
+    new Promise((resolve) => {
+      const cloned = svgEl.cloneNode(true);
+      cloned.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      cloned.setAttribute('width', String(dim.w));
+      cloned.setAttribute('height', String(dim.h));
+      const xml = new XMLSerializer().serializeToString(cloned);
+      const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.src = url;
+    });
+
+  Promise.all([loadSvg(svgLeft, dimL), loadSvg(svgRight, dimR)]).then(([imgL, imgR]) => {
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = totalW * scale;
+    canvas.height = totalH * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(scale, scale);
+    ctx.drawImage(imgL, 0, 0, dimL.w, dimL.h);
+    ctx.drawImage(imgR, dimL.w + gap, 0, dimR.w, dimR.h);
+    const a = document.createElement('a');
+    a.download = filename;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+  });
+}
 
 function renderExplorer() {
   const p = state.params;
@@ -553,24 +645,170 @@ function renderExplorer() {
   const unitDiv = ex.unit === 'h' ? 3600 : ex.unit === 'min' ? 60 : 1;
   const unitLabel = ex.unit === 'h' ? 'h' : ex.unit === 'min' ? 'min' : 's';
 
+  $('exp-year').value = String(p.year);
+  document.querySelectorAll('[data-exp-mode]').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.expMode === ex.mode);
+  });
+  document.querySelectorAll('[data-exp-scale]').forEach((b) => {
+    b.classList.toggle('is-active', (b.dataset.expScale === 'log') === ex.yLog);
+  });
+
   const mMin = Math.min(ex.magMin, ex.magMax - 0.5);
   const mMax = Math.max(ex.magMax, ex.magMin + 0.5);
-  const steps = 75;
+  const steps = 80;
   const mags = [];
   for (let i = 0; i <= steps; i++) {
     mags.push(mMin + ((mMax - mMin) * i) / steps);
   }
 
+  const singleWrap = $('explorer-single-wrap');
+  const dualWrap = $('explorer-dual-wrap');
+  const satToggleWrap = $('exp-sat-toggle-wrap');
+
+  // --- Special Mode: Side-by-side square L & V 10"x10" Deep Surface Brightness (Bilek Plot 2) ---
+  if (ex.mode === 'deep_lv') {
+    singleWrap.hidden = true;
+    dualWrap.hidden = false;
+    satToggleWrap.hidden = true;
+
+    const sigmas = [
+      { label: '1-σ', mult: 1, color: '#1D4ED8' },
+      { label: '2-σ', mult: 2, color: '#EA580C' },
+      { label: '3-σ', mult: 3, color: '#15803D' },
+      { label: '5-σ', mult: 5, color: '#DC2626' },
+    ];
+
+    const buildDeepSeries = (bandId) =>
+      sigmas.map((sg) => ({
+        id: `${bandId}-${sg.mult}s`,
+        label: sg.label,
+        color: sg.color,
+        width: 2.3,
+        points: mags.map((m) => ({
+          x: m,
+          y:
+            computeETC(p, {
+              extendedSource: true,
+              band: bandId,
+              mag: m,
+              circularAperture: false,
+              apertureArcsec: 10.0,
+              snrGoal: sg.mult * Math.SQRT2,
+            }).tNeededSec / unitDiv,
+        })),
+      }));
+
+    const seriesL = buildDeepSeries('L');
+    const seriesV = buildDeepSeries('V');
+
+    $('exp-sync-summary').textContent = `${
+      TELESCOPE_PRESETS[p.telescopePreset].shortName
+    } · 10″×10″ square box · n·√2 detection limits · bin ${p.binning}×${p.binning} · t₁ = ${
+      p.singleFrameSec
+    } s · alt ${p.altDeg}° · ${p.year} (recoated ${p.yearRecoating})`;
+
+    state.lastExplorerSvgL = renderLineChart($('explorer-chart-l'), {
+      square: true,
+      plotSide: 410,
+      title: `Deep SB limit · 10″×10″ box`,
+      subtitle: `${p.year} · bin ${p.binning}×${p.binning}`,
+      panelTag: 'L',
+      zoomHint: t('zoomHint'),
+      xLabel: t('axisSB'),
+      yLabel: `${t('axisTime')} [${unitLabel}]`,
+      yLog: ex.yLog,
+      xMin: mMin,
+      xMax: mMax,
+      xFormat: (m) => `${m.toFixed(2)} mag/″²`,
+      yFormat: (y) => `${formatSignificant(y, 3)} ${unitLabel}`,
+      alwaysShowLegend: true,
+      series: seriesL,
+    });
+
+    state.lastExplorerSvgV = renderLineChart($('explorer-chart-v'), {
+      square: true,
+      plotSide: 410,
+      title: `Deep SB limit · 10″×10″ box`,
+      subtitle: `${p.year} · bin ${p.binning}×${p.binning}`,
+      panelTag: 'V',
+      zoomHint: t('zoomHint'),
+      xLabel: t('axisSB'),
+      yLabel: `${t('axisTime')} [${unitLabel}]`,
+      yLog: ex.yLog,
+      xMin: mMin,
+      xMax: mMax,
+      xFormat: (m) => `${m.toFixed(2)} mag/″²`,
+      yFormat: (y) => `${formatSignificant(y, 3)} ${unitLabel}`,
+      alwaysShowLegend: true,
+      series: seriesV,
+    });
+
+    // Companion table with L and V columns
+    const tableMags = [];
+    const stepMag = mMax - mMin <= 3 ? 0.5 : 1.0;
+    for (let m = Math.ceil(mMin / stepMag) * stepMag; m <= mMax + 1e-9; m += stepMag) {
+      tableMags.push(Number(m.toFixed(2)));
+    }
+
+    const allCols = [
+      ...seriesL.map((s) => ({ head: `L ${s.label}`, points: s.points })),
+      ...seriesV.map((s) => ({ head: `V ${s.label}`, points: s.points })),
+    ];
+
+    const headers = ['SB (mag/″²)', ...allCols.map((c) => c.head)];
+    const rows = tableMags.map((m) => ({
+      m,
+      vals: allCols.map((c) => {
+        let best = c.points[0];
+        let bestD = Infinity;
+        for (const pt of c.points) {
+          const d = Math.abs(pt.x - m);
+          if (d < bestD) {
+            bestD = d;
+            best = pt;
+          }
+        }
+        return best ? best.y : NaN;
+      }),
+    }));
+
+    const tbl = $('explorer-table');
+    tbl.innerHTML =
+      `<thead><tr>${headers
+        .map((h, i) => `<th class="${i === 0 ? '' : 'num'}">${h}</th>`)
+        .join('')}</tr></thead>` +
+      `<tbody>${rows
+        .map(
+          (r) =>
+            `<tr><td><strong>${r.m.toFixed(1)}</strong></td>${r.vals
+              .map((v) => `<td class="num">${formatDuration(v * unitDiv)}</td>`)
+              .join('')}</tr>`
+        )
+        .join('')}</tbody>`;
+
+    state.lastExplorerCsv = [
+      headers.map((h) => `"${h}${h.includes('SB') ? '' : ` (${unitLabel})`}"`).join(','),
+      ...rows.map((r) => [r.m.toFixed(2), ...r.vals.map((v) => (Number.isFinite(v) ? v.toPrecision(5) : ''))].join(',')),
+    ].join('\n');
+    return;
+  }
+
+  // --- Single Square Plot Modes ---
+  singleWrap.hidden = false;
+  dualWrap.hidden = true;
+  satToggleWrap.hidden = ex.mode === 'saturation';
+
   const series = [];
   const palette = ['#1D4ED8', '#0D9488', '#D97706', '#DC2626', '#7C3AED'];
+  const isPointSatMode = ex.mode === 'saturation';
 
   if (ex.mode === 'snr') {
     const targets = p.extendedSource
       ? [
-          { label: '1σ (S/N 1.41)', snr: 1 * Math.SQRT2 },
-          { label: '2σ (S/N 2.83)', snr: 2 * Math.SQRT2 },
-          { label: '3σ (S/N 4.24)', snr: 3 * Math.SQRT2 },
-          { label: '5σ (S/N 7.07)', snr: 5 * Math.SQRT2 },
+          { label: '1-σ (S/N 1.41)', snr: 1 * Math.SQRT2 },
+          { label: '2-σ (S/N 2.83)', snr: 2 * Math.SQRT2 },
+          { label: '3-σ (S/N 4.24)', snr: 3 * Math.SQRT2 },
+          { label: '5-σ (S/N 7.07)', snr: 5 * Math.SQRT2 },
         ]
       : [
           { label: 'S/N = 5', snr: 5 },
@@ -591,15 +829,47 @@ function renderExplorer() {
       });
     });
   } else if (ex.mode === 'filters') {
-    for (const bandId of ['B', 'V', 'R', 'I', 'L', 'Halpha']) {
+    for (const bandId of FILTER_ORDER) {
       const bf = FILTERS[bandId];
       series.push({
         id: bandId,
         label: `${bf.label} (${bf.clambdaNm} nm)`,
         color: bf.color,
+        dashed: bandId === 'R' || bandId === 'SII',
         points: mags.map((m) => ({
           x: m,
           y: computeETC(p, { band: bandId, mag: m }).tNeededSec / unitDiv,
+        })),
+      });
+    }
+  } else if (ex.mode === 'saturation') {
+    // Exact reproduction of Bilek's star_saturation_time.png (all 8 filters; R & SII dashed)
+    const satColors = {
+      B: '#1D4ED8',
+      V: '#EA580C',
+      R: '#16A34A',
+      I: '#DC2626',
+      L: '#7C3AED',
+      Halpha: '#78350F',
+      Hcont: '#DB2777',
+      SII: '#64748B',
+    };
+    for (const bandId of FILTER_ORDER) {
+      const bf = FILTERS[bandId];
+      series.push({
+        id: `sat-${bandId}`,
+        label: bf.label,
+        color: satColors[bandId] || bf.color,
+        dashed: bandId === 'R' || bandId === 'SII',
+        width: bandId === 'R' || bandId === 'SII' ? 2.6 : 2.2,
+        points: mags.map((m) => ({
+          x: m,
+          y:
+            computeETC(p, {
+              extendedSource: false,
+              band: bandId,
+              mag: m,
+            }).tSaturationSec / unitDiv,
         })),
       });
     }
@@ -638,7 +908,7 @@ function renderExplorer() {
     });
   }
 
-  if (ex.showSat) {
+  if (ex.showSat && !isPointSatMode) {
     series.push({
       id: 'saturation',
       label: `Saturation (${FILTERS[p.band].label})`,
@@ -653,23 +923,38 @@ function renderExplorer() {
   }
 
   const f = FILTERS[p.band];
-  const syncText = `${TELESCOPE_PRESETS[p.telescopePreset].shortName} · ${
-    p.extendedSource ? t('extendedSource') : t('pointSource')
-  } · ${f.label} · ${p.circularAperture ? 'r' : 'box'} ${p.apertureArcsec}″ · bin ${p.binning}×${
-    p.binning
-  } · alt ${p.altDeg}° · ${p.year}`;
+  const useExtendedAxis = !isPointSatMode && p.extendedSource;
+  const syncText = isPointSatMode
+    ? `${TELESCOPE_PRESETS[p.telescopePreset].shortName} · Point source saturation (62,000 ADU) · FWHM ${
+        p.fwhmArcsec
+      }″ · bin ${p.binning}×${p.binning} · alt ${p.altDeg}° · ${p.year} (recoated ${p.yearRecoating})`
+    : `${TELESCOPE_PRESETS[p.telescopePreset].shortName} · ${
+        p.extendedSource ? t('extendedSource') : t('pointSource')
+      } · ${f.label} · ${p.circularAperture ? 'r' : 'box'} ${p.apertureArcsec}″ · bin ${p.binning}×${
+        p.binning
+      } · alt ${p.altDeg}° · ${p.year}`;
   $('exp-sync-summary').textContent = syncText;
 
+  const chartTitle = isPointSatMode
+    ? `Time needed to reach saturation`
+    : `${t('expTitle')} (${ex.mode === 'filters' ? `S/N = ${p.snrGoal}` : f.name})`;
+
+  const yBounds =
+    isPointSatMode && ex.yLog && ex.unit === 's' ? { yMin: 0.001, yMax: 500 } : {};
+
   state.lastExplorerSvg = renderLineChart($('explorer-chart-container'), {
-    height: 430,
-    title: `${t('expTitle')} (${ex.mode === 'filters' ? `S/N = ${p.snrGoal}` : f.name})`,
+    square: true,
+    plotSide: 440,
+    title: chartTitle,
     subtitle: `${p.year} · bin ${p.binning}×${p.binning}`,
-    xLabel: p.extendedSource ? t('axisSB') : t('axisMag'),
+    zoomHint: t('zoomHint'),
+    xLabel: useExtendedAxis ? t('axisSB') : t('axisMag'),
     yLabel: `${t('axisTime')} [${unitLabel}]`,
     yLog: ex.yLog,
     xMin: mMin,
     xMax: mMax,
-    xFormat: (m) => `${m.toFixed(2)} ${p.extendedSource ? 'mag/″²' : 'mag'}`,
+    ...yBounds,
+    xFormat: (m) => `${m.toFixed(2)} ${useExtendedAxis ? 'mag/″²' : 'mag'}`,
     yFormat: (y) => `${formatSignificant(y, 3)} ${unitLabel}`,
     alwaysShowLegend: true,
     series,
@@ -677,15 +962,15 @@ function renderExplorer() {
 
   // Render companion reference table & build CSV export
   const tableMags = [];
-  const stepMag = mMax - mMin <= 5 ? 0.5 : 1.0;
+  const spanM = mMax - mMin;
+  const stepMag = spanM <= 5 ? 0.5 : spanM <= 12 ? 1.0 : 2.0;
   for (let m = Math.ceil(mMin / stepMag) * stepMag; m <= mMax + 1e-9; m += stepMag) {
     tableMags.push(Number(m.toFixed(2)));
   }
 
-  const headers = [p.extendedSource ? 'SB (mag/″²)' : 'Mag (AB)', ...series.map((s) => s.label)];
+  const headers = [useExtendedAxis ? 'SB (mag/″²)' : 'Mag (AB)', ...series.map((s) => s.label)];
   const rows = tableMags.map((m) => {
     const vals = series.map((s) => {
-      // Find nearest x
       let best = s.points[0];
       let bestD = Infinity;
       for (const pt of s.points) {
@@ -714,7 +999,6 @@ function renderExplorer() {
       )
       .join('')}</tbody>`;
 
-  // Store CSV string (in selected unit)
   const csvLines = [
     headers.map((h) => `"${h}${h.includes('Mag') || h.includes('SB') ? '' : ` (${unitLabel})`}"`).join(','),
     ...rows.map((r) => [r.m.toFixed(2), ...r.vals.map((v) => (Number.isFinite(v) ? v.toPrecision(5) : ''))].join(',')),
@@ -723,14 +1007,13 @@ function renderExplorer() {
 }
 
 /* ==========================================================================
-   View 3: Site & Mirror Evolution (Michal Bilek's Plots 4, 5 & 6)
+   View 3: Site & Mirror Evolution (Michal Bilek's Plots 4 & 5)
    ========================================================================== */
 
 function renderEvolution() {
   const ev = state.evolution;
   $('evo-lp-readout').textContent = `${ev.lightPollRate.toFixed(2)} mag / 5 yr`;
 
-  // Base Milankovic parameters for observatory-level projection
   const baseMil = {
     ...createDefaultParams(),
     skyBrighteningMagPer5Yr: ev.lightPollRate,
@@ -738,7 +1021,7 @@ function renderEvolution() {
     skyMoonOffsetMag: 0,
   };
 
-  // --- Plot 1: Deep Imaging 29 mag/arcsec^2 in 10x10 box (Plots 4 & 5) ---
+  // --- Deep Imaging surface-brightness limit evolution (Plots 4 & 5) ---
   const deepYears = [];
   for (let yr = 2019; yr <= 2032; yr += 0.2) {
     deepYears.push(Number(yr.toFixed(2)));
@@ -789,9 +1072,10 @@ function renderEvolution() {
   }
 
   state.lastEvoDeepSvg = renderLineChart($('evo-deep-chart'), {
-    height: 330,
+    height: 390,
     title: `${ev.deepBand} band · ${ev.deepSB.toFixed(1)} mag/arcsec² (${ev.deepSigma}σ, 10″×10″)`,
     subtitle: `Sky +${ev.lightPollRate.toFixed(2)} mag/5yr`,
+    zoomHint: t('zoomHint'),
     xLabel: 'Year',
     yLabel: 'Integration time [h]',
     yLog: false,
@@ -807,99 +1091,31 @@ function renderEvolution() {
     series: deepSeries,
   });
 
-  // --- Plot 2: Variable Star B+V+R+I Cycles Per Hour (Plot 6) ---
-  const bvriYears = [];
-  for (let yr = 2019; yr <= 2040; yr += 0.25) {
-    bvriYears.push(Number(yr.toFixed(2)));
-  }
-
-  const starMags = [
-    { mag: 11, color: '#1D4ED8' },
-    { mag: 13, color: '#D97706' },
-    { mag: 14, color: '#0D9488' },
-    { mag: 15, color: '#DC2626' },
-    { mag: 16, color: '#7C3AED' },
-  ];
-
-  const bvriSeries = starMags.map(({ mag, color }) => ({
-    id: `mag-${mag}`,
-    label: `mag ${mag}`,
-    color,
-    width: 2.2,
-    points: bvriYears.map((yr) => {
-      const recoatYr = ev.recoatEnabled && yr >= ev.recoatYear ? ev.recoatYear : 2019;
-      const cyc = calcBVRICyclesPerHour(
-        { ...baseMil, year: yr, yearRecoating: recoatYr, apertureArcsec: 3.0, binning: 1, singleFrameSec: 100 },
-        mag,
-        ev.bvriSnr,
-        ev.bvriOverhead
-      );
-      return { x: yr, y: Math.min(25, cyc) };
-    }),
-  }));
-
-  state.lastEvoBvriSvg = renderLineChart($('evo-bvri-chart'), {
-    height: 330,
-    title: `B+V+R+I cycles / hour (S/N = ${ev.bvriSnr}${ev.bvriOverhead > 0 ? `, +${ev.bvriOverhead}s/filt` : ''})`,
-    subtitle: ev.recoatEnabled ? `Recoat ${ev.recoatYear}` : 'No recoating',
-    xLabel: 'Year',
-    yLabel: 'B+V+R+I cycles / h',
-    yLog: false,
-    xMin: 2019,
-    xMax: 2040,
-    yMin: 0,
-    yMax: 20,
-    xTickFormat: (x) => String(Math.round(x)),
-    xFormat: (x) => `Year ${x.toFixed(1)}`,
-    yFormat: (y) => (y >= 20 ? '>20 cyc/h' : `${y.toFixed(2)} cyc/h`),
-    vLines: ev.recoatEnabled
-      ? [{ x: ev.recoatYear, label: `Recoat ${ev.recoatYear}`, color: '#0F766E' }]
-      : [],
-    alwaysShowLegend: true,
-    series: bvriSeries,
-  });
-
   // --- Year-by-year Summary Table ---
   const yearsList = [2019, 2021, 2024, 2025, 2026, 2028, 2030, 2032];
   const tbl = $('evo-summary-table');
+  const deepColHeader = `${ev.deepSB.toFixed(1)} mag ${ev.deepBand} (${ev.deepSigma}σ)`;
   tbl.innerHTML =
     `<thead><tr>
       <th>${t('evoColYear')}</th>
       <th class="num">${t('evoColMirror')}</th>
       <th class="num">${t('evoColSkyL')}</th>
       <th class="num">${t('evoColSkyV')}</th>
-      <th class="num">${t('evoColDeepL')}</th>
-      <th class="num">${t('evoColBvri14')}</th>
+      <th class="num">${deepColHeader}</th>
     </tr></thead><tbody>` +
     yearsList
       .map((yr) => {
         const recYr = ev.recoatEnabled && yr >= ev.recoatYear ? ev.recoatYear : 2019;
-        const rL = computeETC(baseMil, {
-          extendedSource: true,
-          band: 'L',
-          mag: 29.0,
-          circularAperture: false,
-          apertureArcsec: 10.0,
-          snrGoal: 3 * Math.SQRT2,
-          singleFrameSec: 300,
-          year: yr,
-          yearRecoating: recYr,
-        });
+        const rL = computeETC(baseMil, { band: 'L', year: yr, yearRecoating: recYr });
         const rV = computeETC(baseMil, { band: 'V', year: yr, yearRecoating: recYr });
-        const cyc14 = calcBVRICyclesPerHour(
-          { ...baseMil, year: yr, yearRecoating: recYr, apertureArcsec: 3.0, singleFrameSec: 100 },
-          14,
-          ev.bvriSnr,
-          ev.bvriOverhead
-        );
+        const deepHrs = evalDeepHours(yr, recYr);
         const isRecoatRow = ev.recoatEnabled && yr === ev.recoatYear;
         return `<tr>
           <td><strong>${yr}</strong>${isRecoatRow ? ' · Recoated' : ''}</td>
           <td class="num">${(rL.throughputRelToFresh * 100).toFixed(1)}%</td>
           <td class="num">${rL.skySB.toFixed(2)}</td>
           <td class="num">${rV.skySB.toFixed(2)}</td>
-          <td class="num">${(rL.tNeededSec / 3600).toFixed(2)} h</td>
-          <td class="num">${cyc14.toFixed(2)}</td>
+          <td class="num">${deepHrs.toFixed(2)} h</td>
         </tr>`;
       })
       .join('') +
@@ -1253,10 +1469,7 @@ function wireEvents() {
   // Explorer controls
   document.querySelectorAll('[data-exp-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.explorer.mode = btn.dataset.expMode;
-      document.querySelectorAll('[data-exp-mode]').forEach((b) => {
-        b.classList.toggle('is-active', b.dataset.expMode === state.explorer.mode);
-      });
+      applyExplorerModeDefaults(btn.dataset.expMode, true);
       renderExplorer();
     });
   });
@@ -1285,6 +1498,14 @@ function wireEvents() {
       renderExplorer();
     }
   });
+  $('exp-year').addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    if (Number.isFinite(v) && v >= 2015 && v <= 2060) {
+      state.params.year = v;
+      $('input-year').value = String(v);
+      renderExplorer();
+    }
+  });
   $('exp-unit').addEventListener('change', (e) => {
     state.explorer.unit = e.target.value;
     renderExplorer();
@@ -1294,7 +1515,15 @@ function wireEvents() {
     renderExplorer();
   });
   $('btn-export-exp-png').addEventListener('click', () => {
-    exportSvgToPng(state.lastExplorerSvg, `vidojevica-explorer-${state.explorer.mode}.png`);
+    if (state.explorer.mode === 'deep_lv') {
+      exportDualSvgsToPng(
+        state.lastExplorerSvgL,
+        state.lastExplorerSvgV,
+        `vidojevica-deep-sb-LV-${state.params.year}.png`
+      );
+    } else {
+      exportSvgToPng(state.lastExplorerSvg, `vidojevica-explorer-${state.explorer.mode}.png`);
+    }
   });
   $('btn-export-exp-csv').addEventListener('click', () => {
     const blob = new Blob([state.lastExplorerCsv], { type: 'text/csv;charset=utf-8' });
@@ -1338,25 +1567,8 @@ function wireEvents() {
     state.evolution.deepSigma = parseFloat(e.target.value);
     renderEvolution();
   });
-  $('evo-bvri-snr').addEventListener('input', (e) => {
-    const v = parseFloat(e.target.value);
-    if (Number.isFinite(v) && v >= 5 && v <= 5000) {
-      state.evolution.bvriSnr = v;
-      renderEvolution();
-    }
-  });
-  $('evo-bvri-overhead').addEventListener('input', (e) => {
-    const v = parseFloat(e.target.value);
-    if (Number.isFinite(v) && v >= 0 && v <= 600) {
-      state.evolution.bvriOverhead = v;
-      renderEvolution();
-    }
-  });
   $('btn-export-evo-deep').addEventListener('click', () => {
     exportSvgToPng(state.lastEvoDeepSvg, `vidojevica-deep-imaging-${state.evolution.deepBand}.png`);
-  });
-  $('btn-export-evo-bvri').addEventListener('click', () => {
-    exportSvgToPng(state.lastEvoBvriSvg, `vidojevica-bvri-cycles-snr${state.evolution.bvriSnr}.png`);
   });
 
   // Re-render active chart cleanly on resize

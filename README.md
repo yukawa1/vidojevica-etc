@@ -50,8 +50,8 @@ Built on Michal Bílek's empirically calibrated ETC physics model (27 September 
 - **Calculator**: Computes exposure time for a target S/N, S/N reached in a given total time, single-frame CCD saturation time (`62,000 ADU`) with peak pixel well-fill indicator, noise variance budget (source / sky / dark / readout), and interactive charts (*S/N vs exposure time*, *Time vs magnitude*, *All-filter comparison*).
 - **Point & Extended Sources**: Supports circular or square apertures (including the `n·√2` convention for `n-σ` deep-imaging surface brightness limits in `10″×10″` boxes).
 - **All 8 Vidojevica Filters**: `B, V, R, I, L, Hα, Hcont, S II` with live wavelength bandpass display.
-- **Multi-Curve Explorer**: Compare exposure times vs magnitude across multiple S/N targets, filters, sky/lunar conditions, or aperture sizes, with saturation overlay and CSV/PNG export.
-- **Site & Mirror Evolution**: Interactive projections of deep-imaging limits and `B+V+R+I` variable-star cycles/hour vs year under mirror coating degradation (`1 mag / 5 yr`), optional mirror recoating, and light-pollution trends (`0.6–1.0 mag / 5 yr`).
+- **Multi-Curve Explorer**: Square 1:1 interactive zoomable plots (drag to box-zoom, scroll wheel, Shift+drag pan, double-click reset) comparing exposure times across multiple S/N targets, all 8 filter bands, CCD saturation across all 8 filters, side-by-side `L` & `V` `10″×10″` deep surface-brightness limits (`1σ–5σ`), sky/lunar conditions, and aperture sizes, with CSV/PNG export.
+- **Site & Mirror Evolution**: Interactive zoomable projections of deep-imaging surface-brightness limits vs year under mirror coating degradation (`1 mag / 5 yr`), optional mirror recoating, and light-pollution trends (`0.6–1.0 mag / 5 yr`).
 - **Bilingual (EN / SR)** and shareable URL permalinks (when hosted on a web server / GitHub Pages).
 
 ## Attribution

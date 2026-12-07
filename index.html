@@ -505,6 +505,8 @@
           <div class="segmented" role="radiogroup" aria-label="Explorer curve mode">
             <button type="button" class="seg-btn is-active" data-exp-mode="snr" data-i18n="expModeSnr">Multiple S/N targets</button>
             <button type="button" class="seg-btn" data-exp-mode="filters" data-i18n="expModeFilters">All filter bands</button>
+            <button type="button" class="seg-btn" data-exp-mode="saturation" data-i18n="expModeSaturation">CCD saturation (all filters)</button>
+            <button type="button" class="seg-btn" data-exp-mode="deep_lv" data-i18n="expModeDeepLV">Deep SB: L &amp; V (10″×10″)</button>
             <button type="button" class="seg-btn" data-exp-mode="sky" data-i18n="expModeSky">Sky brightness levels</button>
             <button type="button" class="seg-btn" data-exp-mode="aperture" data-i18n="expModeAperture">Aperture sizes</button>
           </div>
@@ -513,11 +515,15 @@
         <div class="toolbar-controls">
           <div class="mini-field">
             <label class="field-label" for="exp-mag-min" data-i18n="expMagMin">Brightest mag</label>
-            <input type="number" id="exp-mag-min" class="input-num tabular" min="8" max="31" step="0.5" value="14" />
+            <input type="number" id="exp-mag-min" class="input-num tabular" min="-5" max="31" step="0.5" value="14" />
           </div>
           <div class="mini-field">
             <label class="field-label" for="exp-mag-max" data-i18n="expMagMax">Faintest mag</label>
-            <input type="number" id="exp-mag-max" class="input-num tabular" min="10" max="33" step="0.5" value="23" />
+            <input type="number" id="exp-mag-max" class="input-num tabular" min="0" max="33" step="0.5" value="23" />
+          </div>
+          <div class="mini-field">
+            <label class="field-label" for="exp-year" data-i18n="expYear">Year</label>
+            <input type="number" id="exp-year" class="input-num tabular" min="2019" max="2045" step="1" value="2026" />
           </div>
           <div class="mini-field">
             <span class="field-label" data-i18n="expYScale">Y-axis scale</span>
@@ -534,7 +540,7 @@
               <option value="h">Hours (h)</option>
             </select>
           </div>
-          <label class="check-row check-toolbar">
+          <label class="check-row check-toolbar" id="exp-sat-toggle-wrap">
             <input type="checkbox" id="exp-show-sat" checked />
             <span data-i18n="expShowSat">Overlay saturation curve</span>
           </label>
@@ -543,7 +549,14 @@
 
       <p class="sync-note" id="exp-sync-summary" data-i18n="expSyncNote">Uses active source geometry, altitude, binning, and year from the Calculator tab.</p>
 
-      <div class="chart-frame chart-frame-tall" id="explorer-chart-container"></div>
+      <div class="explorer-stage-single" id="explorer-single-wrap">
+        <div class="chart-frame chart-frame-square" id="explorer-chart-container"></div>
+      </div>
+
+      <div class="explorer-stage-dual" id="explorer-dual-wrap" hidden>
+        <div class="chart-frame chart-frame-square" id="explorer-chart-l"></div>
+        <div class="chart-frame chart-frame-square" id="explorer-chart-v"></div>
+      </div>
 
       <!-- Quick Reference Table for Selected Magnitudes -->
       <div class="table-wrap">
@@ -582,7 +595,7 @@
         </div>
       </div>
 
-      <div class="evo-grid">
+      <div class="evo-single">
         <!-- Deep Imaging Panel (Plots 4 & 5) -->
         <div class="stage-section">
           <div class="stage-header stage-header-wrap">
@@ -608,26 +621,6 @@
             </div>
           </div>
           <div class="chart-frame" id="evo-deep-chart"></div>
-        </div>
-
-        <!-- BVRI Variable Star Panel (Plot 6) -->
-        <div class="stage-section">
-          <div class="stage-header stage-header-wrap">
-            <h2 class="section-heading" data-i18n="evoBvriTitle">Variable-star throughput: B+V+R+I cycles per hour</h2>
-            <div class="inline-controls">
-              <div class="input-with-unit input-compact">
-                <span class="unit-prefix">S/N</span>
-                <input type="number" id="evo-bvri-snr" class="input-num tabular" min="20" max="1000" step="10" value="640" aria-label="Target S/N per band" />
-              </div>
-              <div class="input-with-unit input-compact">
-                <span class="unit-prefix">+</span>
-                <input type="number" id="evo-bvri-overhead" class="input-num tabular" min="0" max="120" step="5" value="0" aria-label="Overhead per filter in seconds" />
-                <span class="unit-tag">s/filt</span>
-              </div>
-              <button type="button" class="btn-subtle" id="btn-export-evo-bvri" data-i18n="exportPng">Download PNG</button>
-            </div>
-          </div>
-          <div class="chart-frame" id="evo-bvri-chart"></div>
         </div>
       </div>
 
